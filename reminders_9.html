@@ -1,0 +1,1662 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0D0D1A">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="תזכורות">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="application-name" content="תזכורות">
+<title>תזכורות חכמות</title>
+<script>
+// ── PWA INSTALL PROMPT ──
+let deferredPrompt;
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  deferredPrompt = e;
+  // show install banner after 3 seconds
+  setTimeout(showInstallBanner, 3000);
+});
+window.addEventListener('appinstalled', () => {
+  document.getElementById('install-banner')?.remove();
+});
+function showInstallBanner() {
+  if (!deferredPrompt) return;
+  const b = document.getElementById('install-banner');
+  if (b) b.style.display = 'flex';
+}
+function installApp() {
+  if (!deferredPrompt) return;
+  deferredPrompt.prompt();
+  deferredPrompt.userChoice.then(() => {
+    deferredPrompt = null;
+    document.getElementById('install-banner')?.remove();
+  });
+}
+function dismissBanner() {
+  const b = document.getElementById('install-banner');
+  if (b) b.style.display = 'none';
+}
+// ── SERVICE WORKER ──
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    // Inline service worker via blob URL for offline support
+    const swCode = `
+      const CACHE = 'reminders-v1';
+      self.addEventListener('install', e => {
+        e.waitUntil(caches.open(CACHE).then(c => c.addAll(['/'])));
+        self.skipWaiting();
+      });
+      self.addEventListener('fetch', e => {
+        e.respondWith(caches.match(e.request).then(r => r || fetch(e.request)));
+      });
+    `;
+    const blob = new Blob([swCode], {type: 'application/javascript'});
+    const swUrl = URL.createObjectURL(blob);
+    navigator.serviceWorker.register(swUrl).catch(() => {});
+  });
+}
+</script>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* ════════════════════════════════════════
+   BASE RESET
+════════════════════════════════════════ */
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+html{height:100%;font-size:16px;}
+body{
+  min-height:100%;
+  background:#0D0D1A;
+  color:#E8E8F2;
+  font-family:'Rubik',sans-serif;
+  -webkit-font-smoothing:antialiased;
+  /* Allow page to scroll naturally */
+  overflow-x:hidden;
+}
+
+/* ════════════════════════════════════════
+   DESIGN TOKENS
+════════════════════════════════════════ */
+:root{
+  --bg:#0D0D1A;
+  --bg2:#141425;
+  --bg3:#1C1C2E;
+  --bg4:#232338;
+  --card:#181830;
+  --bdr:rgba(255,255,255,0.07);
+  --bdr2:rgba(255,255,255,0.14);
+  --acc:#7B6FFF;
+  --acc2:#5A4FE0;
+  --glow:rgba(123,111,255,0.32);
+  --glow2:rgba(123,111,255,0.12);
+  --grn:#1DB954;
+  --grn-d:rgba(29,185,84,0.14);
+  --red:#E85C73;
+  --red-d:rgba(232,92,115,0.13);
+  --gld:#F5A623;
+  --gld-d:rgba(245,166,35,0.13);
+  --blu:#4FACFE;
+  --blu-d:rgba(79,172,254,0.13);
+  --t:#E8E8F2;
+  --t2:#8888AA;
+  --t3:#55556A;
+  --mono:'JetBrains Mono',monospace;
+  --r:16px;
+  --r2:12px;
+}
+
+/* ════════════════════════════════════════
+   PAGE LAYOUT
+════════════════════════════════════════ */
+.page-wrap{
+  max-width:900px;
+  margin:0 auto;
+  padding:0 0 80px; /* space for sticky bottom nav on mobile */
+}
+
+/* ════════════════════════════════════════
+   TOP BAR
+════════════════════════════════════════ */
+.topbar{
+  position:sticky;top:0;z-index:100;
+  background:rgba(13,13,26,0.92);
+  backdrop-filter:blur(20px);
+  -webkit-backdrop-filter:blur(20px);
+  border-bottom:1px solid var(--bdr);
+  padding:0 20px;
+  display:flex;align-items:center;
+  justify-content:space-between;
+  height:60px;
+  gap:12px;
+}
+.topbar-brand{
+  font-size:22px;font-weight:900;color:#fff;
+  letter-spacing:-.4px;white-space:nowrap;
+}
+.topbar-brand span{
+  background:linear-gradient(135deg,var(--acc),#B0A8FF);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+}
+.topbar-tabs{
+  display:flex;gap:4px;
+}
+.tb-tab{
+  padding:7px 16px;border-radius:10px;font-size:13px;font-weight:600;
+  cursor:pointer;border:none;font-family:inherit;transition:all .18s;
+  white-space:nowrap;
+}
+.tb-tab.on{background:var(--acc);color:#fff;box-shadow:0 3px 12px var(--glow);}
+.tb-tab.off{background:var(--bg3);color:var(--t2);}
+.topbar-right{display:flex;align-items:center;gap:10px;}
+.add-btn-top{
+  display:flex;align-items:center;gap:7px;
+  padding:9px 18px;
+  background:linear-gradient(135deg,var(--acc),var(--acc2));
+  border:none;border-radius:12px;cursor:pointer;
+  font-family:inherit;font-size:13px;font-weight:700;color:#fff;
+  box-shadow:0 4px 16px var(--glow);transition:transform .14s;
+  white-space:nowrap;
+}
+.add-btn-top:hover{transform:translateY(-1px);}
+.add-btn-top:active{transform:scale(.97);}
+
+/* ════════════════════════════════════════
+   VIEWS
+════════════════════════════════════════ */
+.view{display:none;padding:20px;}
+.view.active{display:block;}
+
+/* ════════════════════════════════════════
+   LIST VIEW — HEADER
+════════════════════════════════════════ */
+.lv-hero{
+  background:linear-gradient(135deg,rgba(123,111,255,.12),rgba(123,111,255,.04));
+  border:1px solid rgba(123,111,255,.18);
+  border-radius:var(--r);padding:20px 24px;
+  margin-bottom:18px;
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;
+}
+.lv-hero-left h1{font-size:26px;font-weight:900;color:#fff;letter-spacing:-.4px;margin-bottom:3px;}
+.lv-hero-left p{font-size:13px;color:var(--t3);}
+.lv-hero-stats{display:flex;gap:10px;}
+.hs{
+  text-align:center;background:var(--bg3);border:1px solid var(--bdr);
+  border-radius:12px;padding:10px 18px;min-width:70px;
+}
+.hs-v{display:block;font-family:var(--mono);font-size:22px;font-weight:700;color:#fff;}
+.hs-l{font-size:9px;font-weight:700;color:var(--t3);text-transform:uppercase;letter-spacing:.6px;}
+
+/* ── TOOLBAR ── */
+.toolbar{display:flex;gap:10px;align-items:center;margin-bottom:14px;flex-wrap:wrap;}
+.search-box{
+  flex:1;min-width:180px;
+  display:flex;align-items:center;gap:9px;
+  background:var(--bg3);border:1px solid var(--bdr);
+  border-radius:12px;padding:10px 15px;
+}
+.search-box input{
+  flex:1;background:none;border:none;outline:none;
+  font-family:inherit;font-size:14px;color:var(--t);
+}
+.search-box input::placeholder{color:var(--t3);}
+.filter-pills{display:flex;gap:6px;flex-wrap:wrap;}
+.pill{
+  padding:7px 14px;border-radius:20px;font-size:12px;font-weight:600;
+  white-space:nowrap;cursor:pointer;border:none;font-family:inherit;transition:all .18s;
+}
+.pill.on{background:var(--acc);color:#fff;box-shadow:0 3px 10px var(--glow);}
+.pill.off{background:var(--bg3);color:var(--t2);border:1px solid var(--bdr);}
+
+/* ── SECTION LABEL ── */
+.sec-lbl{
+  font-size:10px;font-weight:800;color:var(--t3);
+  text-transform:uppercase;letter-spacing:2px;
+  margin:18px 0 8px;display:flex;align-items:center;gap:8px;
+}
+.sec-lbl::after{content:'';flex:1;height:1px;background:var(--bdr);}
+
+/* ── REMINDER CARD ── */
+.r-card{
+  background:var(--card);border:1px solid var(--bdr);
+  border-radius:var(--r);margin-bottom:10px;overflow:hidden;
+  position:relative;transition:transform .14s,box-shadow .14s;
+  animation:cardIn .24s ease both;
+}
+@keyframes cardIn{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:none;}}
+.r-card:hover{transform:translateY(-1px);box-shadow:0 8px 32px rgba(0,0,0,.3);}
+.r-stripe{position:absolute;right:0;top:0;bottom:0;width:3px;}
+.r-inner{padding:14px 15px 13px 13px;}
+.r-top{display:flex;align-items:flex-start;gap:11px;margin-bottom:9px;}
+.r-em{
+  width:42px;height:42px;border-radius:13px;background:var(--bg3);
+  display:flex;align-items:center;justify-content:center;
+  font-size:21px;flex-shrink:0;
+}
+.r-info{flex:1;min-width:0;}
+.r-title{font-size:15px;font-weight:700;color:#fff;line-height:1.3;margin-bottom:4px;}
+.r-title.done{text-decoration:line-through;opacity:.38;}
+.r-meta{font-size:11px;color:var(--t2);font-family:var(--mono);display:flex;gap:10px;flex-wrap:wrap;}
+.r-chk{
+  width:28px;height:28px;border-radius:50%;border:2px solid var(--bdr2);
+  background:none;cursor:pointer;flex-shrink:0;
+  display:flex;align-items:center;justify-content:center;
+  font-size:13px;transition:all .2s;
+}
+.r-chk.on{background:var(--grn);border-color:var(--grn);color:#fff;}
+.r-badges{display:flex;gap:6px;margin-bottom:9px;}
+.badge{font-size:10px;font-weight:700;padding:2px 9px;border-radius:6px;}
+.b-once{background:var(--blu-d);color:var(--blu);}
+.b-weekly{background:var(--grn-d);color:var(--grn);}
+.b-monthly{background:var(--gld-d);color:var(--gld);}
+.b-yearly{background:var(--glow2);color:var(--acc);}
+.r-acts{display:flex;gap:6px;}
+.ra{
+  flex:1;padding:7px 5px;border:1px solid var(--bdr);border-radius:9px;
+  background:var(--bg3);font-size:12px;font-weight:600;color:var(--t2);
+  cursor:pointer;font-family:inherit;display:flex;align-items:center;
+  justify-content:center;gap:4px;transition:all .14s;
+}
+.ra:hover{background:var(--bg4);}
+.ra.edit{color:var(--acc);border-color:rgba(123,111,255,.25);background:var(--glow2);}
+.ra.del{color:var(--red);border-color:rgba(232,92,115,.2);}
+.ra:active{transform:scale(.95);}
+
+/* EMPTY */
+.empty-st{text-align:center;padding:60px 20px;}
+.empty-ico{font-size:56px;display:block;margin-bottom:14px;opacity:.4;}
+.empty-t{font-size:16px;font-weight:600;color:var(--t2);margin-bottom:5px;}
+.empty-s{font-size:13px;color:var(--t3);}
+
+/* ════════════════════════════════════════
+   CALENDAR VIEW
+════════════════════════════════════════ */
+.cal-controls{
+  display:flex;align-items:center;justify-content:space-between;
+  margin-bottom:16px;flex-wrap:wrap;gap:10px;
+}
+.cal-nav-group{display:flex;align-items:center;gap:8px;}
+.cal-arr{
+  width:36px;height:36px;border:1px solid var(--bdr);border-radius:10px;
+  background:var(--bg3);font-size:17px;color:var(--t);cursor:pointer;
+  display:flex;align-items:center;justify-content:center;transition:all .15s;
+}
+.cal-arr:hover{background:var(--bg4);border-color:var(--bdr2);}
+.cal-mo-btn{
+  font-size:20px;font-weight:800;color:#fff;background:none;
+  border:none;cursor:pointer;font-family:inherit;padding:4px 8px;
+  border-radius:8px;transition:background .15s;
+}
+.cal-mo-btn:hover{background:var(--bg3);}
+.cal-yr-btn{
+  font-size:14px;font-weight:600;color:var(--t2);background:var(--bg3);
+  border:1px solid var(--bdr);cursor:pointer;font-family:var(--mono);
+  padding:4px 12px;border-radius:8px;transition:all .15s;
+}
+.cal-yr-btn:hover{background:var(--bg4);}
+.cal-today-btn{
+  padding:7px 14px;border:1px solid var(--bdr);border-radius:10px;
+  background:var(--bg3);font-size:12px;font-weight:600;color:var(--t2);
+  cursor:pointer;font-family:inherit;transition:all .15s;
+}
+.cal-today-btn:hover{background:var(--acc);color:#fff;border-color:var(--acc);}
+
+/* WDAYS */
+.cal-wdays{
+  display:grid;grid-template-columns:repeat(7,1fr);
+  background:var(--bg3);border-radius:12px 12px 0 0;
+  border:1px solid var(--bdr);border-bottom:none;
+  padding:8px 0;margin-bottom:0;
+}
+.cal-wd{text-align:center;font-size:12px;font-weight:700;color:var(--t3);}
+.cal-wd.sat{color:var(--acc);}
+
+/* CALENDAR GRID */
+.cal-grid{
+  display:grid;grid-template-columns:repeat(7,1fr);
+  border:1px solid var(--bdr);border-top:none;
+  border-radius:0 0 12px 12px;overflow:hidden;
+  margin-bottom:20px;
+}
+.cal-cell{
+  min-height:90px;
+  border-right:1px solid var(--bdr);border-bottom:1px solid var(--bdr);
+  padding:6px 4px 4px;cursor:pointer;
+  display:flex;flex-direction:column;align-items:center;
+  transition:background .12s;background:var(--bg2);
+  position:relative;
+}
+.cal-cell:nth-child(7n){border-right:none;}
+/* bottom row: remove bottom border */
+.cal-cell:hover{background:rgba(123,111,255,.07);}
+.cal-cell.other-mo{background:var(--bg);opacity:.35;pointer-events:none;}
+.cal-cell.today .day-n{
+  background:var(--acc);color:#fff;border-radius:50%;
+  width:28px;height:28px;font-weight:800;
+  box-shadow:0 2px 10px var(--glow);
+}
+.cal-cell.sel{background:rgba(123,111,255,.1);}
+.cal-cell.sat-c .day-n{color:rgba(123,111,255,.8);}
+.cal-cell.today.sat-c .day-n{color:#fff;}
+.cal-cell.past .day-n{opacity:.38;}
+.day-n{
+  font-size:13px;font-weight:500;color:var(--t);
+  width:28px;height:28px;
+  display:flex;align-items:center;justify-content:center;flex-shrink:0;
+  margin-bottom:3px;border-radius:50%;transition:background .15s;
+}
+.cal-cell:hover .day-n{background:rgba(255,255,255,.05);}
+
+/* EVENT CHIPS */
+.ev-list{width:100%;display:flex;flex-direction:column;gap:2px;}
+.ev-chip{
+  width:100%;border-radius:4px;padding:2px 4px;
+  font-size:9px;font-weight:700;line-height:1.3;
+  color:#fff;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
+  cursor:pointer;transition:opacity .12s;
+}
+.ev-chip:hover{opacity:.85;}
+.ec-once{background:rgba(79,172,254,.7);}
+.ec-weekly{background:rgba(29,185,84,.7);}
+.ec-monthly{background:rgba(245,166,35,.78);}
+.ec-yearly{background:rgba(123,111,255,.85);}
+.ec-done{background:rgba(255,255,255,.12);text-decoration:line-through;opacity:.5;}
+.ev-more{font-size:8.5px;color:var(--t3);text-align:center;margin-top:1px;}
+
+/* ── MONTH/YEAR PICKER PANEL ── */
+.pick-panel{
+  background:var(--bg2);border:1px solid var(--bdr2);
+  border-radius:var(--r);padding:20px;
+  margin-bottom:16px;display:none;
+}
+.pick-panel.open{display:block;}
+.pick-panel-head{
+  display:flex;align-items:center;justify-content:space-between;
+  margin-bottom:14px;
+}
+.pick-panel-title{font-size:15px;font-weight:700;color:#fff;}
+.pick-close{
+  width:30px;height:30px;background:var(--bg4);border:none;
+  border-radius:8px;color:var(--t2);font-size:14px;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
+}
+.pick-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;}
+.pick-btn{
+  padding:12px 8px;border:1px solid var(--bdr);border-radius:10px;
+  background:var(--bg3);font-size:13px;font-weight:600;color:var(--t2);
+  cursor:pointer;font-family:inherit;text-align:center;transition:all .15s;
+}
+.pick-btn:hover{background:var(--bg4);}
+.pick-btn.on{background:var(--acc);color:#fff;border-color:var(--acc);}
+.yr-pick-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;}
+
+/* ── DAY DETAIL ── */
+.day-detail{
+  background:var(--bg2);border:1px solid var(--bdr2);
+  border-radius:var(--r);padding:18px 20px;
+  margin-top:-1px;display:none;
+}
+.day-detail.open{display:block;}
+.dd-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;}
+.dd-title{font-size:15px;font-weight:700;color:#fff;}
+.dd-close{
+  width:30px;height:30px;background:var(--bg4);border:none;
+  border-radius:8px;color:var(--t2);font-size:14px;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
+}
+.dd-list{display:flex;flex-direction:column;gap:0;}
+.dd-item{
+  display:flex;align-items:center;gap:10px;
+  padding:11px 0;border-bottom:1px solid var(--bdr);
+}
+.dd-item:last-child{border-bottom:none;}
+.dd-em{font-size:18px;}
+.dd-info{flex:1;}
+.dd-name{font-size:13px;font-weight:600;color:#fff;}
+.dd-name.done{opacity:.38;text-decoration:line-through;}
+.dd-meta{font-size:11px;color:var(--t2);font-family:var(--mono);margin-top:2px;}
+.dd-edit{
+  padding:5px 12px;background:var(--acc);border:none;
+  border-radius:8px;color:#fff;font-size:11px;
+  font-weight:700;cursor:pointer;font-family:inherit;
+}
+.dd-empty{font-size:13px;color:var(--t3);padding:8px 0;}
+.dd-add-btn{
+  margin-top:12px;padding:11px;
+  background:var(--acc);border:none;border-radius:12px;
+  width:100%;font-family:inherit;font-size:13px;font-weight:700;
+  color:#fff;cursor:pointer;box-shadow:0 4px 14px var(--glow);
+  transition:transform .14s;
+}
+.dd-add-btn:hover{transform:translateY(-1px);}
+
+/* ════════════════════════════════════════
+   STICKY MOBILE NAV (only shows on small screens)
+════════════════════════════════════════ */
+.mobile-nav{display:none;}
+
+/* ════════════════════════════════════════
+   BOTTOM FAB (mobile)
+════════════════════════════════════════ */
+.fab-mobile{display:none;}
+
+/* ════════════════════════════════════════
+   OVERLAYS / MODALS
+════════════════════════════════════════ */
+.overlay{
+  position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:200;
+  display:flex;align-items:flex-end;justify-content:center;
+  opacity:0;pointer-events:none;
+  transition:opacity .22s;
+  backdrop-filter:blur(8px);
+  -webkit-backdrop-filter:blur(8px);
+}
+.overlay.open{opacity:1;pointer-events:all;}
+
+/* on desktop, center the sheet */
+@media(min-width:640px){
+  .overlay{align-items:center;}
+  .sheet{
+    border-radius:20px !important;
+    max-width:520px;margin:20px;
+    max-height:90vh;
+  }
+}
+
+.sheet{
+  background:var(--bg2);border-radius:24px 24px 0 0;
+  border:1px solid var(--bdr2);
+  padding:16px 22px 28px;
+  width:100%;max-height:92vh;
+  overflow-y:auto;
+  transform:translateY(30px);
+  transition:transform .3s cubic-bezier(.25,.8,.25,1);
+  scrollbar-width:thin;scrollbar-color:var(--bg4) transparent;
+}
+.overlay.open .sheet{transform:translateY(0);}
+.sheet::-webkit-scrollbar{width:4px;}
+.sheet::-webkit-scrollbar-thumb{background:var(--bg4);border-radius:2px;}
+.sh-handle{width:38px;height:4px;background:var(--bdr2);border-radius:2px;margin:0 auto 18px;}
+.sh-ttl{font-size:20px;font-weight:800;color:#fff;margin-bottom:18px;}
+.fg{margin-bottom:14px;}
+.fl{font-size:10px;font-weight:800;color:var(--t2);text-transform:uppercase;letter-spacing:.9px;margin-bottom:7px;display:block;}
+.fi{
+  width:100%;background:var(--bg3);border:1.5px solid var(--bdr);
+  border-radius:13px;padding:13px 14px;font-family:inherit;
+  font-size:14px;color:var(--t);outline:none;direction:rtl;
+  transition:border-color .2s;
+}
+.fi:focus{border-color:var(--acc);}
+.fi::placeholder{color:var(--t3);}
+textarea.fi{resize:none;height:66px;line-height:1.5;}
+.voice-row{display:flex;gap:9px;align-items:flex-start;}
+.voice-row .fi{flex:1;}
+.vbtn{
+  width:48px;height:48px;background:var(--red-d);
+  border:1.5px solid rgba(232,92,115,.2);border-radius:13px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:21px;cursor:pointer;flex-shrink:0;transition:all .2s;
+  user-select:none;
+}
+.vbtn.rec{background:var(--red);animation:prec 1s ease-in-out infinite;}
+@keyframes prec{0%,100%{box-shadow:0 0 0 0 rgba(232,92,115,.4);}50%{box-shadow:0 0 0 9px transparent;}}
+.rec-ind{
+  display:none;align-items:center;gap:7px;padding:8px 12px;
+  background:var(--red-d);border:1px solid rgba(232,92,115,.2);
+  border-radius:10px;margin-top:6px;font-size:12px;color:var(--red);font-weight:600;
+}
+.rec-ind.on{display:flex;}
+.rec-dot{width:7px;height:7px;background:var(--red);border-radius:50%;animation:prec 1s infinite;}
+.caltrig{
+  width:100%;display:flex;align-items:center;gap:11px;
+  background:var(--bg3);border:1.5px solid var(--bdr);
+  border-radius:13px;padding:14px;cursor:pointer;font-family:inherit;
+  transition:all .2s;text-align:right;
+}
+.caltrig:hover{border-color:var(--bdr2);}
+.caltrig:active,.caltrig.filled{border-color:rgba(123,111,255,.4);background:rgba(123,111,255,.07);}
+.ct-ic{font-size:20px;}
+.ct-tx{flex:1;font-size:14px;font-weight:500;}
+.ct-tx.ph{color:var(--t3);}
+.ct-ar{font-size:18px;color:var(--t3);}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+.opt{
+  padding:12px 8px;border:1.5px solid var(--bdr);border-radius:13px;
+  background:var(--bg3);font-family:inherit;font-size:12px;
+  font-weight:600;color:var(--t2);cursor:pointer;text-align:center;transition:all .18s;
+}
+.opt:hover{background:var(--bg4);}
+.opt.on{border-color:var(--acc);background:var(--glow2);color:var(--acc);}
+.opt .oi{display:block;font-size:19px;margin-bottom:3px;}
+.snd-list{display:flex;flex-direction:column;gap:5px;}
+.snd-it{
+  display:flex;align-items:center;gap:11px;padding:11px 13px;
+  background:var(--bg3);border:1.5px solid var(--bdr);
+  border-radius:13px;cursor:pointer;transition:all .18s;
+}
+.snd-it:hover{background:var(--bg4);}
+.snd-it.on{border-color:var(--acc);background:var(--glow2);}
+.snd-ic{font-size:18px;width:28px;text-align:center;}
+.snd-nm{flex:1;font-size:13px;font-weight:500;}
+.snd-chk{
+  width:20px;height:20px;border-radius:50%;border:2px solid var(--bdr2);
+  display:flex;align-items:center;justify-content:center;font-size:10px;transition:all .2s;
+}
+.snd-it.on .snd-chk{background:var(--acc);border-color:var(--acc);color:#fff;}
+.emoji-row{display:flex;gap:7px;flex-wrap:wrap;}
+.em-btn{
+  width:40px;height:40px;background:var(--bg3);border:1.5px solid var(--bdr);
+  border-radius:11px;font-size:19px;cursor:pointer;transition:all .15s;
+  display:flex;align-items:center;justify-content:center;
+}
+.em-btn:hover{background:var(--bg4);}
+.em-btn.on{border-color:var(--acc);background:var(--glow2);}
+.save-btn{
+  width:100%;padding:15px;
+  background:linear-gradient(135deg,var(--acc),var(--acc2));
+  border:none;border-radius:13px;font-family:inherit;font-size:15px;
+  font-weight:700;color:#fff;cursor:pointer;
+  box-shadow:0 6px 24px var(--glow);margin-top:10px;transition:transform .14s;
+}
+.save-btn:hover{transform:translateY(-1px);}
+.save-btn:active{transform:scale(.98);}
+.cancel-btn{
+  width:100%;padding:12px;background:none;border:none;
+  color:var(--t3);font-family:inherit;font-size:13px;cursor:pointer;
+  margin-top:4px;transition:color .15s;
+}
+.cancel-btn:hover{color:var(--t2);}
+
+/* SNOOZE */
+.snz-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0;}
+@media(max-width:400px){.snz-grid{grid-template-columns:repeat(3,1fr);}}
+.snz-b{
+  padding:13px 6px;border:1px solid var(--bdr);border-radius:12px;
+  background:var(--bg3);font-family:inherit;font-size:12px;
+  font-weight:600;color:var(--t2);cursor:pointer;text-align:center;transition:all .15s;
+}
+.snz-b:hover{background:var(--bg4);}
+.snz-b:active{background:var(--glow2);color:var(--acc);}
+.snz-s{font-size:9px;color:var(--t3);display:block;margin-top:1px;}
+
+/* CALENDAR PICKER SHEET */
+.cpk-head{
+  background:linear-gradient(135deg,#2A1F70,#1A1545);
+  margin:-16px -22px 16px;padding:16px 22px 12px;
+  border-radius:24px 24px 0 0;
+}
+.cpk-hnd{width:36px;height:4px;background:rgba(255,255,255,.25);border-radius:2px;margin:0 auto 14px;}
+.cpk-nav{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;}
+.cpk-arr{
+  width:36px;height:36px;border:none;background:rgba(255,255,255,.12);
+  border-radius:50%;font-size:18px;color:#fff;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;transition:background .15s;
+}
+.cpk-arr:hover{background:rgba(255,255,255,.22);}
+.cpk-mo-btn{font-size:18px;font-weight:800;color:#fff;background:none;border:none;cursor:pointer;font-family:inherit;}
+.cpk-yr-btn{font-size:12px;color:rgba(255,255,255,.62);background:rgba(255,255,255,.13);border:none;cursor:pointer;font-family:var(--mono);padding:3px 10px;border-radius:7px;}
+.cpk-wds{display:grid;grid-template-columns:repeat(7,1fr);}
+.cpk-wd{text-align:center;font-size:10px;font-weight:700;color:rgba(255,255,255,.38);padding:3px 0;}
+.cpk-wd.sat{color:rgba(123,111,255,.9);}
+.cpk-days-wrap{margin:0 -2px 8px;}
+.cpk-days{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;}
+.cpk-day{
+  aspect-ratio:1;display:flex;align-items:center;justify-content:center;
+  border-radius:50%;font-size:13px;font-weight:500;cursor:pointer;
+  color:var(--t);border:none;background:none;font-family:inherit;
+  position:relative;transition:all .14s;
+}
+.cpk-day:hover{background:rgba(255,255,255,.07);}
+.cpk-day.empty{pointer-events:none;}
+.cpk-day.past{opacity:.27;}
+.cpk-day.today{color:var(--acc);font-weight:800;}
+.cpk-day.today::after{content:'';position:absolute;bottom:2px;left:50%;transform:translateX(-50%);width:4px;height:4px;background:var(--acc);border-radius:50%;}
+.cpk-day.sel{background:var(--acc);color:#fff;font-weight:700;box-shadow:0 3px 10px var(--glow);}
+.cpk-day.sel::after{display:none;}
+.cpk-day.has-r::before{content:'';position:absolute;bottom:3px;left:50%;transform:translateX(-50%);width:4px;height:4px;background:var(--grn);border-radius:50%;}
+.cpk-day.sel.has-r::before{background:rgba(255,255,255,.5);}
+.cpk-day.sat-d{color:rgba(123,111,255,.72);}
+.cpk-day.sat-d.sel{color:#fff;}
+.tw-wrap{margin-bottom:10px;}
+.tw-lbl{font-size:10px;font-weight:800;color:var(--t2);text-transform:uppercase;letter-spacing:.9px;margin-bottom:10px;}
+.tw-main{display:flex;align-items:center;justify-content:center;gap:12px;}
+.tw-sep{font-size:28px;font-weight:700;color:var(--t3);}
+.tw{display:flex;flex-direction:column;align-items:center;gap:3px;}
+.tw-sl{font-size:9px;color:var(--t3);font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-bottom:2px;}
+.tw-disp{
+  width:80px;height:56px;background:var(--bg3);border:1.5px solid var(--bdr);
+  border-radius:14px;display:flex;align-items:center;justify-content:center;
+  font-family:var(--mono);font-size:28px;font-weight:700;color:#fff;
+  cursor:ns-resize;user-select:none;
+}
+.tw-btns{display:flex;gap:5px;margin-top:5px;}
+.tw-b{
+  width:36px;height:30px;background:var(--bg3);border:none;border-radius:9px;
+  font-size:16px;cursor:pointer;color:var(--t2);
+  display:flex;align-items:center;justify-content:center;font-family:inherit;
+  transition:all .14s;
+}
+.tw-b:hover{background:var(--bg4);}
+.tw-b:active{background:var(--acc);color:#fff;}
+.presets{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;}
+.pset{padding:6px 13px;background:var(--bg3);border:1px solid var(--bdr);border-radius:9px;font-size:12px;font-weight:600;color:var(--t2);cursor:pointer;white-space:nowrap;font-family:var(--mono);transition:all .14s;}
+.pset:hover{background:var(--bg4);}
+.pset:active{background:var(--glow2);color:var(--acc);}
+.cpk-bar{display:flex;gap:10px;margin-top:12px;}
+.cpk-cancel{flex:1;padding:14px;background:var(--bg3);border:1px solid var(--bdr);border-radius:13px;font-family:inherit;font-size:14px;font-weight:600;color:var(--t2);cursor:pointer;transition:all .15s;}
+.cpk-cancel:hover{background:var(--bg4);}
+.cpk-ok{flex:2;padding:14px;background:var(--acc);border:none;border-radius:13px;font-family:inherit;font-size:14px;font-weight:700;color:#fff;cursor:pointer;box-shadow:0 4px 14px var(--glow);transition:transform .14s;}
+.cpk-ok:hover{transform:translateY(-1px);}
+.cpk-ok:active{transform:scale(.97);}
+
+/* ALERT */
+.alert-ov{
+  position:fixed;inset:0;z-index:400;
+  display:flex;align-items:center;justify-content:center;
+  background:rgba(0,0,0,.88);backdrop-filter:blur(16px);
+  -webkit-backdrop-filter:blur(16px);
+  opacity:0;pointer-events:none;transition:opacity .24s;
+}
+.alert-ov.open{opacity:1;pointer-events:all;}
+.alert-card{
+  background:var(--bg2);border:1px solid var(--bdr2);
+  border-radius:24px;padding:30px 26px;
+  max-width:340px;width:90%;text-align:center;
+  animation:apop .3s cubic-bezier(.175,.885,.32,1.275) both;
+}
+@keyframes apop{from{opacity:0;transform:scale(.78);}to{opacity:1;transform:scale(1);}}
+.al-em{font-size:56px;display:block;margin-bottom:12px;}
+.al-t{font-size:20px;font-weight:800;color:#fff;margin-bottom:5px;}
+.al-b{font-size:13px;color:var(--t2);margin-bottom:10px;line-height:1.5;}
+.al-time{font-family:var(--mono);font-size:30px;font-weight:700;color:var(--acc);display:block;margin-bottom:20px;}
+.al-btns{display:flex;flex-direction:column;gap:8px;}
+.al-btn{padding:14px;border-radius:14px;font-family:inherit;font-size:14px;font-weight:700;cursor:pointer;border:none;transition:transform .14s;}
+.al-btn:active{transform:scale(.97);}
+.al-pri{background:var(--acc);color:#fff;}
+.al-sec{background:var(--bg3);color:var(--t2);}
+
+/* TOAST */
+.toast{
+  position:fixed;top:70px;left:50%;
+  transform:translateX(-50%) translateY(-10px);
+  background:rgba(20,20,40,.97);border:1px solid var(--bdr2);
+  border-radius:12px;padding:11px 20px;
+  font-size:13px;font-weight:600;color:var(--t);z-index:500;
+  opacity:0;transition:all .24s;white-space:nowrap;
+  box-shadow:0 8px 32px rgba(0,0,0,.5);
+  backdrop-filter:blur(14px);
+}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+
+/* ════════════════════════════════════════
+   RESPONSIVE — MOBILE
+════════════════════════════════════════ */
+@media(max-width:640px){
+  /* hide desktop tabs in topbar */
+  .topbar-tabs{display:none;}
+  .add-btn-top{display:none;}
+  /* show mobile bottom nav */
+  .mobile-nav{
+    display:flex;
+    position:fixed;bottom:0;left:0;right:0;z-index:100;
+    background:rgba(13,13,26,0.95);
+    backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+    border-top:1px solid var(--bdr);
+    height:60px;
+  }
+  .mn-tab{
+    flex:1;display:flex;flex-direction:column;align-items:center;
+    justify-content:center;gap:3px;cursor:pointer;border:none;background:none;
+    font-family:inherit;
+  }
+  .mn-ico{font-size:20px;}
+  .mn-lbl{font-size:10px;font-weight:600;color:var(--t3);}
+  .mn-tab.on .mn-lbl{color:var(--acc);}
+  /* mobile FAB */
+  .fab-mobile{
+    display:flex;
+    position:fixed;bottom:68px;left:50%;transform:translateX(-50%);
+    background:linear-gradient(135deg,var(--acc),var(--acc2));
+    border:none;border-radius:16px;
+    padding:15px 30px;align-items:center;gap:8px;
+    font-family:inherit;font-size:15px;font-weight:700;color:#fff;
+    cursor:pointer;box-shadow:0 6px 28px var(--glow);z-index:99;
+    transition:transform .14s;
+  }
+  .fab-mobile:active{transform:translateX(-50%) scale(.97);}
+  /* adjust page padding */
+  .page-wrap{padding-bottom:140px;}
+  .view{padding:14px;}
+  .lv-hero{padding:16px;}
+  .lv-hero-left h1{font-size:22px;}
+  .cal-cell{min-height:68px;}
+}
+</style>
+</head>
+<body>
+
+<!-- ════ TOP BAR ════ -->
+<div class="topbar">
+  <div class="topbar-brand">תזכורות<span>.</span></div>
+  <div class="topbar-tabs">
+    <button class="tb-tab on"  onclick="switchView('list',this)">📋 רשימה</button>
+    <button class="tb-tab off" onclick="switchView('cal',this)">📅 לוח שנה</button>
+  </div>
+  <div class="topbar-right">
+    <button class="add-btn-top" onclick="openAdd()">＋ תזכורת חדשה</button>
+  </div>
+</div>
+
+<!-- ════ PAGE WRAP ════ -->
+<div class="page-wrap">
+
+  <!-- ══ LIST VIEW ══ -->
+  <div class="view active" id="view-list">
+    <div class="lv-hero">
+      <div class="lv-hero-left">
+        <h1>שלום 👋</h1>
+        <p id="lv-date"></p>
+      </div>
+      <div class="lv-hero-stats">
+        <div class="hs"><span class="hs-v" id="sv-tot">0</span><span class="hs-l">סה"כ</span></div>
+        <div class="hs"><span class="hs-v" id="sv-tod" style="color:var(--gld)">0</span><span class="hs-l">היום</span></div>
+        <div class="hs"><span class="hs-v" id="sv-dn"  style="color:var(--grn)">0</span><span class="hs-l">הושלמו</span></div>
+      </div>
+    </div>
+    <div class="toolbar">
+      <div class="search-box">
+        <span style="color:var(--t3);font-size:15px;">🔍</span>
+        <input id="srch" placeholder="חיפוש תזכורות..." oninput="renderList()">
+      </div>
+      <div class="filter-pills">
+        <button class="pill on"  onclick="setFilt('all',this)">הכל</button>
+        <button class="pill off" onclick="setFilt('today',this)">היום</button>
+        <button class="pill off" onclick="setFilt('upcoming',this)">קרובות</button>
+        <button class="pill off" onclick="setFilt('recurring',this)">חוזרות</button>
+        <button class="pill off" onclick="setFilt('done',this)">הושלמו</button>
+      </div>
+    </div>
+    <div id="list-area"></div>
+  </div>
+
+  <!-- ══ CALENDAR VIEW ══ -->
+  <div class="view" id="view-cal">
+    <div class="cal-controls">
+      <div class="cal-nav-group">
+        <button class="cal-arr" id="cal-prev">‹</button>
+        <button class="cal-mo-btn" id="cal-mo-btn" onclick="togglePicker('mo')">מרץ</button>
+        <button class="cal-yr-btn" id="cal-yr-btn" onclick="togglePicker('yr')">2026</button>
+        <button class="cal-arr" id="cal-next">›</button>
+      </div>
+      <button class="cal-today-btn" onclick="goToday()">היום</button>
+    </div>
+    <!-- Month picker panel -->
+    <div class="pick-panel" id="pick-panel">
+      <div class="pick-panel-head">
+        <span class="pick-panel-title" id="pick-panel-title">בחר חודש</span>
+        <button class="pick-close" onclick="closePicker()">✕</button>
+      </div>
+      <div id="pick-grid-wrap"></div>
+    </div>
+    <!-- Calendar grid -->
+    <div class="cal-wdays">
+      <div class="cal-wd sat">שבת</div>
+      <div class="cal-wd">ראשון</div><div class="cal-wd">שני</div>
+      <div class="cal-wd">שלישי</div><div class="cal-wd">רביעי</div>
+      <div class="cal-wd">חמישי</div><div class="cal-wd">שישי</div>
+    </div>
+    <div class="cal-grid" id="cal-grid"></div>
+    <!-- Day detail -->
+    <div class="day-detail" id="day-detail">
+      <div class="dd-head">
+        <div class="dd-title" id="dd-title">--</div>
+        <button class="dd-close" onclick="closeDayDetail()">✕</button>
+      </div>
+      <div class="dd-list" id="dd-list"></div>
+      <button class="dd-add-btn" onclick="addFromDay()">＋ הוסף תזכורת ליום זה</button>
+    </div>
+  </div>
+
+</div><!-- /page-wrap -->
+
+<!-- ════ MOBILE BOTTOM NAV ════ -->
+<nav class="mobile-nav">
+  <button class="mn-tab on" id="mn-list" onclick="switchView('list',this);updateMobileNav('mn-list')">
+    <span class="mn-ico">📋</span><span class="mn-lbl">רשימה</span>
+  </button>
+  <button class="mn-tab" id="mn-cal"  onclick="switchView('cal',this);updateMobileNav('mn-cal')">
+    <span class="mn-ico">📅</span><span class="mn-lbl">לוח שנה</span>
+  </button>
+</nav>
+<button class="fab-mobile" onclick="openAdd()">＋ &nbsp;תזכורת חדשה</button>
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
+<!-- ════ ADD/EDIT OVERLAY ════ -->
+<div class="overlay" id="add-ov">
+<div class="sheet">
+  <div class="sh-handle"></div>
+  <div class="sh-ttl" id="sh-ttl">תזכורת חדשה</div>
+  <div class="fg">
+    <label class="fl">כותרת</label>
+    <div class="voice-row">
+      <textarea class="fi" id="f-title" placeholder="מה לזכור?"></textarea>
+      <div class="vbtn" id="vbtn">🎤</div>
+    </div>
+    <div class="rec-ind" id="rec-ind"><div class="rec-dot"></div>מקליט...</div>
+  </div>
+  <div class="fg">
+    <label class="fl">📅 תאריך ושעה</label>
+    <button class="caltrig" id="caltrig" type="button">
+      <span class="ct-ic">📅</span>
+      <span class="ct-tx ph" id="ct-tx">בחר תאריך ושעה</span>
+      <span class="ct-ar">›</span>
+    </button>
+  </div>
+  <div class="fg">
+    <label class="fl">🔁 סוג תזכורת</label>
+    <div class="g2">
+      <button class="opt on"  data-rep="once"   ><span class="oi">1️⃣</span>חד פעמית</button>
+      <button class="opt off" data-rep="weekly" ><span class="oi">📅</span>כל שבוע</button>
+      <button class="opt off" data-rep="monthly"><span class="oi">📆</span>כל חודש</button>
+      <button class="opt off" data-rep="yearly" ><span class="oi">🗓</span>כל שנה</button>
+    </div>
+  </div>
+  <div class="fg">
+    <label class="fl">🔔 צליל התראה</label>
+    <div class="snd-list">
+      <div class="snd-it on" data-snd="default"><span class="snd-ic">🔔</span><span class="snd-nm">ברירת מחדל</span><div class="snd-chk">✓</div></div>
+      <div class="snd-it" data-snd="bell"      ><span class="snd-ic">🛎</span><span class="snd-nm">פעמון</span><div class="snd-chk"></div></div>
+      <div class="snd-it" data-snd="chime"     ><span class="snd-ic">🎵</span><span class="snd-nm">צלצול</span><div class="snd-chk"></div></div>
+      <div class="snd-it" data-snd="alarm"     ><span class="snd-ic">⏰</span><span class="snd-nm">אזעקה</span><div class="snd-chk"></div></div>
+      <div class="snd-it" data-snd="gentle"    ><span class="snd-ic">🌊</span><span class="snd-nm">עדין</span><div class="snd-chk"></div></div>
+      <div class="snd-it" data-snd="none"      ><span class="snd-ic">🔕</span><span class="snd-nm">ללא צליל</span><div class="snd-chk"></div></div>
+    </div>
+  </div>
+  <div class="fg">
+    <label class="fl">✨ אמוג'י</label>
+    <div class="emoji-row" id="emoji-row"></div>
+  </div>
+  <button class="save-btn" id="save-btn">שמור תזכורת ✓</button>
+  <button class="cancel-btn" onclick="closeOv('add-ov')">ביטול</button>
+</div>
+</div>
+
+<!-- ════ SNOOZE OVERLAY ════ -->
+<div class="overlay" id="snz-ov">
+<div class="sheet">
+  <div class="sh-handle"></div>
+  <div class="sh-ttl">⏰ דחה תזכורת</div>
+  <p style="font-size:13px;color:var(--t2);margin-bottom:4px;">כמה זמן לדחות?</p>
+  <div class="snz-grid">
+    <button class="snz-b" data-v="5"   data-u="min">5<span class="snz-s">דקות</span></button>
+    <button class="snz-b" data-v="10"  data-u="min">10<span class="snz-s">דקות</span></button>
+    <button class="snz-b" data-v="15"  data-u="min">15<span class="snz-s">דקות</span></button>
+    <button class="snz-b" data-v="30"  data-u="min">30<span class="snz-s">דקות</span></button>
+    <button class="snz-b" data-v="60"  data-u="min">שעה<span class="snz-s">60 דק'</span></button>
+    <button class="snz-b" data-v="120" data-u="min">2 שע'<span class="snz-s">120 דק'</span></button>
+    <button class="snz-b" data-v="3"   data-u="hr">3 שע'<span class="snz-s">שעות</span></button>
+    <button class="snz-b" data-v="6"   data-u="hr">6 שע'<span class="snz-s">שעות</span></button>
+    <button class="snz-b" data-v="1"   data-u="day">יום<span class="snz-s">24 שע'</span></button>
+    <button class="snz-b" data-v="2"   data-u="day">יומיים<span class="snz-s">48 שע'</span></button>
+    <button class="snz-b" data-v="3"   data-u="day">3 ימים<span class="snz-s">72 שע'</span></button>
+    <button class="snz-b" data-v="7"   data-u="day">שבוע<span class="snz-s">7 ימים</span></button>
+  </div>
+  <button class="cancel-btn" onclick="closeOv('snz-ov')">ביטול</button>
+</div>
+</div>
+
+<!-- ════ CALENDAR PICKER OVERLAY ════ -->
+<div class="overlay" id="cpk-ov">
+<div class="sheet">
+  <div class="cpk-head">
+    <div class="cpk-hnd"></div>
+    <div class="cpk-nav">
+      <button class="cpk-arr" id="cpk-prev">‹</button>
+      <div>
+        <button class="cpk-mo-btn" id="cpk-mobtn">מרץ</button>
+        <button class="cpk-yr-btn" id="cpk-yrbtn">2026</button>
+      </div>
+      <button class="cpk-arr" id="cpk-next">›</button>
+    </div>
+    <div class="cpk-wds">
+      <div class="cpk-wd sat">ש'</div>
+      <div class="cpk-wd">א'</div><div class="cpk-wd">ב'</div>
+      <div class="cpk-wd">ג'</div><div class="cpk-wd">ד'</div>
+      <div class="cpk-wd">ה'</div><div class="cpk-wd">ו'</div>
+    </div>
+  </div>
+  <div id="cpk-days-s">
+    <div class="cpk-days-wrap"><div class="cpk-days" id="cpk-days"></div></div>
+    <div class="tw-wrap">
+      <div class="tw-lbl">⏰ שעה</div>
+      <div class="tw-main">
+        <div class="tw"><div class="tw-sl">שעות</div><div class="tw-disp" id="tw-h">08</div>
+          <div class="tw-btns"><button class="tw-b" data-u="h" data-d="-1">−</button><button class="tw-b" data-u="h" data-d="1">+</button></div>
+        </div>
+        <div class="tw-sep">:</div>
+        <div class="tw"><div class="tw-sl">דקות</div><div class="tw-disp" id="tw-m">00</div>
+          <div class="tw-btns"><button class="tw-b" data-u="m" data-d="-5">−</button><button class="tw-b" data-u="m" data-d="5">+</button></div>
+        </div>
+      </div>
+    </div>
+    <div class="presets">
+      <button class="pset" data-h="7"  data-m="0">07:00</button>
+      <button class="pset" data-h="8"  data-m="0">08:00</button>
+      <button class="pset" data-h="9"  data-m="0">09:00</button>
+      <button class="pset" data-h="10" data-m="0">10:00</button>
+      <button class="pset" data-h="12" data-m="0">12:00</button>
+      <button class="pset" data-h="14" data-m="0">14:00</button>
+      <button class="pset" data-h="17" data-m="0">17:00</button>
+      <button class="pset" data-h="18" data-m="30">18:30</button>
+      <button class="pset" data-h="20" data-m="0">20:00</button>
+      <button class="pset" data-h="22" data-m="0">22:00</button>
+    </div>
+  </div>
+  <div id="cpk-mo-s" style="display:none;"><div class="cpk-days-wrap"><div class="cpk-pgrid" id="cpk-mo-grid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:7px;"></div></div></div>
+  <div id="cpk-yr-s" style="display:none;"><div style="max-height:200px;overflow-y:auto;"><div class="cpk-pgrid" id="cpk-yr-grid" style="display:grid;grid-template-columns:repeat(4,1fr);gap:7px;"></div></div></div>
+  <div class="cpk-bar">
+    <button class="cpk-cancel" id="cpk-cancel">ביטול</button>
+    <button class="cpk-ok"     id="cpk-ok">✓ אישור</button>
+  </div>
+</div>
+</div>
+
+<!-- ════ ALERT ════ -->
+<div class="alert-ov" id="alert-ov">
+  <div class="alert-card">
+    <span class="al-em" id="al-em">🔔</span>
+    <div class="al-t"   id="al-t">תזכורת!</div>
+    <div class="al-b"   id="al-b"></div>
+    <span class="al-time" id="al-time">--:--</span>
+    <div class="al-btns">
+      <button class="al-btn al-pri" id="al-dismiss">✓ הבנתי</button>
+      <button class="al-btn al-sec" id="al-snooze">⏰ דחה אותי</button>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* ══════════════════════════════
+   CONSTANTS
+══════════════════════════════ */
+const HE_MO  = ['ינואר','פברואר','מרץ','אפריל','מאי','יוני','יולי','אוגוסט','ספטמבר','אוקטובר','נובמבר','דצמבר'];
+const HE_MOS = ['ינו','פבר','מרץ','אפר','מאי','יוני','יולי','אוג','ספט','אוק','נוב','דצמ'];
+const EMOJIS = ['🔔','📌','⭐','🏃','💊','🛒','📞','💡','📝','🎂','✈️','💰','🏋️','📚','🎯','❤️','🌟','⚡'];
+const RMAP   = {once:'חד פעמית',weekly:'כל שבוע',monthly:'כל חודש',yearly:'כל שנה'};
+const STRIPE = {once:'var(--blu)',weekly:'var(--grn)',monthly:'var(--gld)',yearly:'var(--acc)'};
+const RBCLS  = {once:'b-once',weekly:'b-weekly',monthly:'b-monthly',yearly:'b-yearly'};
+const EVCLS  = {once:'ec-once',weekly:'ec-weekly',monthly:'ec-monthly',yearly:'ec-yearly'};
+const DOW    = [6,0,1,2,3,4,5]; // Sat first
+
+/* ══════════════════════════════
+   STATE
+══════════════════════════════ */
+let rems    = JSON.parse(localStorage.getItem('rv6')||'[]');
+let curFilt = 'all';
+let editId  = null;
+let curRep  = 'once', curSnd = 'default', curEmoji = '🔔';
+let alertId = null,   snzId  = null;
+let isRec   = false,  srec   = null;
+let alarmLp = null,   audCtx = null;
+let pendDay = null;
+let calVY   = new Date().getFullYear();
+let calVM   = new Date().getMonth();
+let calSel  = null;
+let pickerMode = ''; // 'mo' | 'yr'
+let pkY     = new Date().getFullYear();
+let pkM     = new Date().getMonth();
+let pkSel   = null;
+let pkH     = 8, pkMin = 0, pkMode = 'days';
+
+/* ══════════════════════════════
+   UTILS
+══════════════════════════════ */
+const uid  = () => Date.now().toString(36)+Math.random().toString(36).slice(2);
+const fmtD = d  => d.toISOString().split('T')[0];
+const fmtT = d  => pad(d.getHours())+':'+pad(d.getMinutes());
+const pad  = n  => String(n).padStart(2,'0');
+const save = () => localStorage.setItem('rv6',JSON.stringify(rems));
+
+let _tt;
+function toast(m){
+  const el=document.getElementById('toast');
+  el.textContent=m; el.classList.add('show');
+  clearTimeout(_tt); _tt=setTimeout(()=>el.classList.remove('show'),2400);
+}
+
+/* ══════════════════════════════
+   VIEW SWITCHING
+══════════════════════════════ */
+function switchView(v, btn){
+  document.querySelectorAll('.view').forEach(el=>el.classList.remove('active'));
+  document.getElementById('view-'+v).classList.add('active');
+  // desktop tabs
+  document.querySelectorAll('.topbar-tabs .tb-tab').forEach(b=>b.className='tb-tab off');
+  if(btn && btn.closest('.topbar-tabs')) btn.className='tb-tab on';
+  if(v==='cal') renderCal();
+}
+function updateMobileNav(activeId){
+  document.querySelectorAll('.mn-tab').forEach(b=>b.classList.remove('on'));
+  document.getElementById(activeId)?.classList.add('on');
+}
+
+/* ══════════════════════════════
+   LIST RENDER
+══════════════════════════════ */
+function setFilt(f,btn){
+  curFilt=f;
+  document.querySelectorAll('.pill').forEach(b=>b.className='pill off');
+  btn.className='pill on'; renderList();
+}
+
+function renderList(){
+  const q=(document.getElementById('srch').value||'').toLowerCase();
+  const ts=fmtD(new Date());
+  const tom=new Date(); tom.setDate(tom.getDate()+1);
+  const toms=fmtD(tom);
+
+  let list=rems.filter(r=>{
+    if(q&&!r.title.toLowerCase().includes(q)) return false;
+    switch(curFilt){
+      case 'today':     return r.date===ts    && !r.done;
+      case 'upcoming':  return r.date>ts      && !r.done;
+      case 'recurring': return r.repeat!=='once' && !r.done;
+      case 'done':      return r.done;
+      default: return true;
+    }
+  });
+  list.sort((a,b)=>{
+    if(a.done!==b.done) return a.done?1:-1;
+    return new Date(a.date+'T'+a.time)-new Date(b.date+'T'+b.time);
+  });
+
+  if(!list.length){
+    document.getElementById('list-area').innerHTML=
+      `<div class="empty-st"><span class="empty-ico">${curFilt==='done'?'✅':'📭'}</span>
+       <div class="empty-t">אין תזכורות כאן</div>
+       <div class="empty-s">לחץ "תזכורת חדשה" כדי להוסיף</div></div>`;
+    return;
+  }
+
+  const g={today:[],tom:[],rec:[],up:[],done:[]};
+  list.forEach(r=>{
+    if(r.done)             {g.done.push(r);return;}
+    if(r.repeat!=='once')  {g.rec.push(r);return;}
+    if(r.date===ts)        {g.today.push(r);return;}
+    if(r.date===toms)      {g.tom.push(r);return;}
+    g.up.push(r);
+  });
+
+  const cH=r=>{
+    const dt=new Date(r.date+'T'+r.time);
+    const ds=dt.toLocaleDateString('he-IL',{day:'numeric',month:'short',year:'numeric'});
+    return `<div class="r-card">
+      <div class="r-stripe" style="background:${STRIPE[r.repeat]||'var(--acc)'}"></div>
+      <div class="r-inner">
+        <div class="r-top">
+          <div class="r-em">${r.emoji||'🔔'}</div>
+          <div class="r-info">
+            <div class="r-title${r.done?' done':''}">${r.title}</div>
+            <div class="r-meta"><span>📅 ${ds}</span><span>⏰ ${r.time}</span></div>
+          </div>
+          <button class="r-chk${r.done?' on':''}" data-chk="${r.id}">${r.done?'✓':''}</button>
+        </div>
+        <div class="r-badges"><span class="badge ${RBCLS[r.repeat]}">${RMAP[r.repeat]}</span></div>
+        <div class="r-acts">
+          <button class="ra edit" data-edit="${r.id}">✏️ ערוך</button>
+          <button class="ra"      data-snz="${r.id}">⏰ דחה</button>
+          <button class="ra del"  data-del="${r.id}">🗑 מחק</button>
+        </div>
+      </div>
+    </div>`;
+  };
+
+  let html='';
+  if(g.today.length) html+='<div class="sec-lbl">⚡ היום</div>'    +g.today.map(cH).join('');
+  if(g.rec.length)   html+='<div class="sec-lbl">🔁 חוזרות</div>' +g.rec.map(cH).join('');
+  if(g.tom.length)   html+='<div class="sec-lbl">📅 מחר</div>'    +g.tom.map(cH).join('');
+  if(g.up.length)    html+='<div class="sec-lbl">🗓 עתידיות</div>'+g.up.map(cH).join('');
+  if(g.done.length)  html+='<div class="sec-lbl">✅ הושלמו</div>'  +g.done.map(cH).join('');
+  document.getElementById('list-area').innerHTML=html;
+}
+
+function updateStats(){
+  const ts=fmtD(new Date());
+  document.getElementById('sv-tot').textContent=rems.length;
+  document.getElementById('sv-tod').textContent=rems.filter(r=>r.date===ts&&!r.done).length;
+  document.getElementById('sv-dn').textContent=rems.filter(r=>r.done).length;
+}
+
+document.getElementById('list-area').addEventListener('click',e=>{
+  const b=e.target.closest('[data-chk],[data-edit],[data-snz],[data-del]');
+  if(!b) return;
+  if(b.dataset.chk)  toggleDone(b.dataset.chk);
+  if(b.dataset.edit) openEdit(b.dataset.edit);
+  if(b.dataset.snz)  openSnooze(b.dataset.snz);
+  if(b.dataset.del)  delRem(b.dataset.del);
+});
+
+function toggleDone(id){
+  const r=rems.find(x=>x.id===id); if(!r) return;
+  r.done=!r.done; save(); renderList(); updateStats(); renderCal();
+  if(r.done) toast('✅ הושלם!');
+}
+function delRem(id){
+  if(!confirm('למחוק תזכורת זו?')) return;
+  rems=rems.filter(x=>x.id!==id); save(); renderList(); updateStats(); renderCal();
+  toast('🗑 נמחקה');
+}
+
+/* ══════════════════════════════
+   CALENDAR VIEW
+══════════════════════════════ */
+function renderCal(){
+  document.getElementById('cal-mo-btn').textContent=HE_MO[calVM];
+  document.getElementById('cal-yr-btn').textContent=calVY;
+  renderCalGrid();
+}
+function goToday(){
+  calVY=new Date().getFullYear(); calVM=new Date().getMonth();
+  renderCal(); closePicker();
+}
+
+function renderCalGrid(){
+  const today=new Date(); today.setHours(0,0,0,0);
+  const first=new Date(calVY,calVM,1);
+  const last =new Date(calVY,calVM+1,0);
+  const offset=DOW.indexOf(first.getDay());
+  const remMap={};
+  rems.forEach(r=>{ if(!remMap[r.date]) remMap[r.date]=[]; remMap[r.date].push(r); });
+
+  let html='';
+  const prevLast=new Date(calVY,calVM,0);
+  for(let i=offset-1;i>=0;i--)
+    html+=`<div class="cal-cell other-mo"><div class="day-n">${prevLast.getDate()-i}</div></div>`;
+
+  for(let d=1;d<=last.getDate();d++){
+    const date=new Date(calVY,calVM,d); date.setHours(0,0,0,0);
+    const ds=fmtD(date);
+    const isT=date.getTime()===today.getTime();
+    const isP=date<today;
+    const isSel=ds===calSel;
+    const isSat=date.getDay()===6;
+    const dayR=remMap[ds]||[];
+    let cls='cal-cell';
+    if(isP)  cls+=' past';
+    if(isT)  cls+=' today';
+    if(isSel)cls+=' sel';
+    if(isSat)cls+=' sat-c';
+
+    let ev='';
+    if(dayR.length){
+      const shown=dayR.slice(0,3);
+      ev=`<div class="ev-list">${shown.map(r=>
+        `<div class="ev-chip ${EVCLS[r.repeat]+(r.done?' ec-done':'')}">
+          ${r.emoji||'🔔'} ${r.time} ${r.title.slice(0,8)}
+        </div>`).join('')}${dayR.length>3?`<div class="ev-more">+${dayR.length-3} עוד</div>`:''}</div>`;
+    }
+    html+=`<div class="${cls}" data-ds="${ds}"><div class="day-n">${d}</div>${ev}</div>`;
+  }
+  const total=offset+last.getDate();
+  const trail=total%7===0?0:7-(total%7);
+  for(let d=1;d<=trail;d++)
+    html+=`<div class="cal-cell other-mo"><div class="day-n">${d}</div></div>`;
+
+  document.getElementById('cal-grid').innerHTML=html;
+}
+
+document.getElementById('cal-grid').addEventListener('click',e=>{
+  const c=e.target.closest('[data-ds]'); if(!c) return;
+  calSel=c.dataset.ds; renderCalGrid(); openDayDetail(calSel);
+});
+document.getElementById('cal-prev').addEventListener('click',()=>{
+  calVM--; if(calVM<0){calVM=11;calVY--;} renderCal();
+});
+document.getElementById('cal-next').addEventListener('click',()=>{
+  calVM++; if(calVM>11){calVM=0;calVY++;} renderCal();
+});
+
+/* MONTH/YEAR PICKER PANEL (in calendar view) */
+function togglePicker(mode){
+  const panel=document.getElementById('pick-panel');
+  if(pickerMode===mode && panel.classList.contains('open')){
+    closePicker(); return;
+  }
+  pickerMode=mode;
+  document.getElementById('pick-panel-title').textContent=mode==='mo'?'בחר חודש':'בחר שנה';
+  buildPickerGrid(mode);
+  panel.classList.add('open');
+  panel.scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+function closePicker(){
+  document.getElementById('pick-panel').classList.remove('open');
+  pickerMode='';
+}
+function buildPickerGrid(mode){
+  const wrap=document.getElementById('pick-grid-wrap');
+  if(mode==='mo'){
+    wrap.innerHTML=`<div class="pick-grid">${HE_MOS.map((m,i)=>
+      `<button class="pick-btn${i===calVM?' on':''}" onclick="pickCalMo(${i})">${m}</button>`).join('')}</div>`;
+  } else {
+    const start=calVY-4; let html='<div class="yr-pick-grid">';
+    for(let y=start;y<start+20;y++)
+      html+=`<button class="pick-btn${y===calVY?' on':''}" onclick="pickCalYr(${y})">${y}</button>`;
+    wrap.innerHTML=html+'</div>';
+  }
+}
+function pickCalMo(m){ calVM=m; closePicker(); renderCal(); }
+function pickCalYr(y){ calVY=y; closePicker(); renderCal(); }
+
+/* DAY DETAIL */
+function openDayDetail(ds){
+  const date=new Date(ds+'T00:00:00');
+  const days=['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'];
+  document.getElementById('dd-title').textContent=
+    'יום '+days[date.getDay()]+', '+date.getDate()+' '+HE_MO[date.getMonth()]+' '+date.getFullYear();
+  const dayR=rems.filter(r=>r.date===ds).sort((a,b)=>a.time.localeCompare(b.time));
+  const dd=document.getElementById('dd-list');
+  if(!dayR.length){
+    dd.innerHTML='<div class="dd-empty">אין תזכורות ביום זה</div>';
+  } else {
+    dd.innerHTML=dayR.map(r=>`
+      <div class="dd-item">
+        <span class="dd-em">${r.emoji||'🔔'}</span>
+        <div class="dd-info">
+          <div class="dd-name${r.done?' done':''}">${r.title}</div>
+          <div class="dd-meta">⏰ ${r.time} · ${RMAP[r.repeat]}</div>
+        </div>
+        <button class="dd-edit" data-edit="${r.id}">✏️ ערוך</button>
+      </div>`).join('');
+    dd.querySelectorAll('[data-edit]').forEach(b=>
+      b.addEventListener('click',()=>{ closeDayDetail(); openEdit(b.dataset.edit); }));
+  }
+  const el=document.getElementById('day-detail');
+  el.classList.add('open');
+  el.scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+function closeDayDetail(){
+  document.getElementById('day-detail').classList.remove('open');
+  calSel=null; renderCalGrid();
+}
+function addFromDay(){ pendDay=calSel; closeDayDetail(); openAdd(); }
+
+/* ══════════════════════════════
+   ADD / EDIT
+══════════════════════════════ */
+function resetForm(){
+  document.getElementById('f-title').value='';
+  const n=new Date();
+  pkSel=null; pkY=n.getFullYear(); pkM=n.getMonth();
+  pkH=Math.min(n.getHours()+1,23); pkMin=0; pkMode='days';
+  document.getElementById('ct-tx').textContent='בחר תאריך ושעה';
+  document.getElementById('ct-tx').className='ct-tx ph';
+  document.getElementById('caltrig').className='caltrig';
+  curRep='once';
+  document.querySelectorAll('.opt').forEach(b=>b.className='opt '+(b.dataset.rep==='once'?'on':'off'));
+  curSnd='default';
+  document.querySelectorAll('.snd-it').forEach(s=>{
+    const on=s.dataset.snd==='default';
+    s.className='snd-it'+(on?' on':'');
+    s.querySelector('.snd-chk').textContent=on?'✓':'';
+  });
+  curEmoji='🔔'; buildEmojiRow();
+}
+function buildEmojiRow(){
+  document.getElementById('emoji-row').innerHTML=EMOJIS.map(e=>
+    `<button class="em-btn${e===curEmoji?' on':''}" data-em="${e}">${e}</button>`).join('');
+}
+function updateTrigger(){
+  if(!pkSel) return;
+  const tx=document.getElementById('ct-tx');
+  const bt=document.getElementById('caltrig');
+  tx.textContent=pkSel.getDate()+' '+HE_MO[pkSel.getMonth()]+' '+pkSel.getFullYear()+' — '+pad(pkH)+':'+pad(pkMin);
+  tx.className='ct-tx'; bt.className='caltrig filled';
+}
+function openAdd(){
+  editId=null; resetForm();
+  if(pendDay){
+    const d=new Date(pendDay+'T00:00:00');
+    pkSel=d; pkY=d.getFullYear(); pkM=d.getMonth(); updateTrigger(); pendDay=null;
+  }
+  document.getElementById('sh-ttl').textContent='תזכורת חדשה';
+  document.getElementById('save-btn').textContent='שמור תזכורת ✓';
+  openOv('add-ov');
+}
+function openEdit(id){
+  const r=rems.find(x=>x.id===id); if(!r) return;
+  editId=id; resetForm();
+  document.getElementById('f-title').value=r.title;
+  const d=new Date(r.date+'T00:00:00');
+  pkSel=d; pkY=d.getFullYear(); pkM=d.getMonth();
+  const [hh,mm]=(r.time||'08:00').split(':').map(Number);
+  pkH=hh; pkMin=mm; updateTrigger();
+  curRep=r.repeat||'once';
+  document.querySelectorAll('.opt').forEach(b=>b.className='opt '+(b.dataset.rep===curRep?'on':'off'));
+  curSnd=r.sound||'default';
+  document.querySelectorAll('.snd-it').forEach(s=>{
+    const on=s.dataset.snd===curSnd;
+    s.className='snd-it'+(on?' on':'');
+    s.querySelector('.snd-chk').textContent=on?'✓':'';
+  });
+  curEmoji=r.emoji||'🔔'; buildEmojiRow();
+  document.getElementById('sh-ttl').textContent='ערוך תזכורת';
+  document.getElementById('save-btn').textContent='עדכן תזכורת ✓';
+  openOv('add-ov');
+}
+function saveRem(){
+  const title=document.getElementById('f-title').value.trim();
+  if(!title){toast('⚠️ יש להזין כותרת');return;}
+  if(!pkSel){toast('⚠️ יש לבחור תאריך ושעה');return;}
+  const date=fmtD(pkSel), time=pad(pkH)+':'+pad(pkMin);
+  if(editId){
+    const i=rems.findIndex(x=>x.id===editId);
+    if(i>=0) rems[i]={...rems[i],title,date,time,repeat:curRep,sound:curSnd,emoji:curEmoji};
+    toast('✅ תזכורת עודכנה');
+  } else {
+    rems.push({id:uid(),title,date,time,repeat:curRep,sound:curSnd,emoji:curEmoji,done:false,created:Date.now()});
+    toast('✅ תזכורת נוספה!');
+  }
+  save(); renderList(); updateStats(); renderCal(); closeOv('add-ov');
+}
+
+/* form wiring */
+document.getElementById('save-btn').addEventListener('click',saveRem);
+document.getElementById('add-ov').addEventListener('click',e=>{if(e.target===e.currentTarget)closeOv('add-ov');});
+document.querySelectorAll('.opt').forEach(b=>b.addEventListener('click',()=>{
+  curRep=b.dataset.rep;
+  document.querySelectorAll('.opt').forEach(x=>x.className='opt '+(x.dataset.rep===curRep?'on':'off'));
+}));
+document.querySelectorAll('.snd-it').forEach(it=>it.addEventListener('click',()=>{
+  curSnd=it.dataset.snd;
+  document.querySelectorAll('.snd-it').forEach(s=>{
+    const on=s.dataset.snd===curSnd;
+    s.className='snd-it'+(on?' on':'');
+    s.querySelector('.snd-chk').textContent=on?'✓':'';
+  });
+  previewSnd(curSnd);
+}));
+document.getElementById('emoji-row').addEventListener('click',e=>{
+  const b=e.target.closest('[data-em]'); if(!b) return;
+  curEmoji=b.dataset.em; buildEmojiRow();
+});
+document.getElementById('caltrig').addEventListener('click',openPkr);
+
+/* ══════════════════════════════
+   SNOOZE
+══════════════════════════════ */
+function openSnooze(id){ snzId=id; openOv('snz-ov'); }
+document.getElementById('snz-ov').addEventListener('click',e=>{if(e.target===e.currentTarget)closeOv('snz-ov');});
+document.querySelectorAll('.snz-b').forEach(b=>b.addEventListener('click',()=>{
+  if(!snzId) return;
+  const r=rems.find(x=>x.id===snzId); if(!r) return;
+  const v=+b.dataset.v, u=b.dataset.u;
+  const ms=u==='min'?v*60000:u==='hr'?v*3600000:v*86400000;
+  const d=new Date(r.date+'T'+r.time+':00');
+  const nd=new Date(d.getTime()+ms);
+  r.date=fmtD(nd); r.time=fmtT(nd);
+  save(); renderList(); updateStats(); renderCal();
+  closeOv('snz-ov');
+  toast('⏰ נדחה ב-'+v+' '+(u==='min'?'דקות':u==='hr'?'שעות':'ימים'));
+  snzId=null;
+}));
+
+/* ══════════════════════════════
+   CALENDAR PICKER (inside overlay)
+══════════════════════════════ */
+function openPkr(){
+  if(pkSel){ pkY=pkSel.getFullYear(); pkM=pkSel.getMonth(); }
+  pkMode='days'; renderPkDays(); showPkMode(); renderTW();
+  openOv('cpk-ov');
+}
+document.getElementById('cpk-ov').addEventListener('click',e=>{if(e.target===e.currentTarget)closeOv('cpk-ov');});
+document.getElementById('cpk-cancel').addEventListener('click',()=>closeOv('cpk-ov'));
+document.getElementById('cpk-ok').addEventListener('click',()=>{
+  if(!pkSel){toast('⚠️ בחר תאריך');return;}
+  updateTrigger(); closeOv('cpk-ov');
+  toast('✅ '+pad(pkSel.getDate())+'.'+pad(pkSel.getMonth()+1)+'.'+pkSel.getFullYear()+' '+pad(pkH)+':'+pad(pkMin));
+});
+document.getElementById('cpk-prev').addEventListener('click',()=>{
+  if(pkMode==='years'){pkY-=12;renderPkYears();return;}
+  pkM--; if(pkM<0){pkM=11;pkY--;} pkMode==='months'?renderPkMonths():renderPkDays();
+});
+document.getElementById('cpk-next').addEventListener('click',()=>{
+  if(pkMode==='years'){pkY+=12;renderPkYears();return;}
+  pkM++; if(pkM>11){pkM=0;pkY++;} pkMode==='months'?renderPkMonths():renderPkDays();
+});
+document.getElementById('cpk-mobtn').addEventListener('click',()=>{
+  pkMode=pkMode==='months'?'days':'months';
+  pkMode==='months'?renderPkMonths():renderPkDays(); showPkMode();
+});
+document.getElementById('cpk-yrbtn').addEventListener('click',()=>{
+  pkMode=pkMode==='years'?'days':'years';
+  pkMode==='years'?renderPkYears():renderPkDays(); showPkMode();
+});
+function showPkMode(){
+  document.getElementById('cpk-days-s').style.display=pkMode==='days'  ?'':'none';
+  document.getElementById('cpk-mo-s').style.display  =pkMode==='months'?'':'none';
+  document.getElementById('cpk-yr-s').style.display  =pkMode==='years' ?'':'none';
+  document.getElementById('cpk-mobtn').textContent=pkMode==='days'?HE_MO[pkM]:pkMode==='months'?pkY:(pkY+' – '+(pkY+11));
+  document.getElementById('cpk-yrbtn').textContent=pkMode==='days'?pkY:'';
+}
+function renderPkDays(){
+  const today=new Date(); today.setHours(0,0,0,0);
+  const first=new Date(pkY,pkM,1), last=new Date(pkY,pkM+1,0);
+  const offset=DOW.indexOf(first.getDay());
+  const rd=new Set(rems.filter(r=>!r.done).map(r=>r.date));
+  let html='';
+  for(let i=0;i<offset;i++) html+='<button class="cpk-day empty"></button>';
+  for(let d=1;d<=last.getDate();d++){
+    const date=new Date(pkY,pkM,d); date.setHours(0,0,0,0);
+    const ds=fmtD(date);
+    const isT=date.getTime()===today.getTime();
+    const isP=date<today;
+    const isSel=pkSel&&fmtD(pkSel)===ds;
+    let cls='cpk-day';
+    if(isP) cls+=' past'; if(isT) cls+=' today'; if(isSel) cls+=' sel';
+    if(rd.has(ds)) cls+=' has-r'; if(date.getDay()===6) cls+=' sat-d';
+    html+=`<button class="${cls}" data-py="${pkY}" data-pm="${pkM}" data-pd="${d}">${d}</button>`;
+  }
+  document.getElementById('cpk-days').innerHTML=html;
+  document.getElementById('cpk-mobtn').textContent=HE_MO[pkM];
+  document.getElementById('cpk-yrbtn').textContent=pkY;
+}
+document.getElementById('cpk-days').addEventListener('click',e=>{
+  const b=e.target.closest('[data-py]'); if(!b) return;
+  pkSel=new Date(+b.dataset.py,+b.dataset.pm,+b.dataset.pd); renderPkDays();
+});
+function renderPkMonths(){
+  document.getElementById('cpk-mo-grid').innerHTML=HE_MOS.map((m,i)=>
+    `<button class="cpk-pbtn${i===pkM?' on':''}" data-mo="${i}" style="padding:13px 5px;border:none;border-radius:12px;background:var(--bg3);font-size:13px;font-weight:600;color:${i===pkM?'#fff':'var(--t2)'};cursor:pointer;font-family:inherit;text-align:center;${i===pkM?'background:var(--acc);':''}">${m}</button>`).join('');
+}
+document.getElementById('cpk-mo-grid').addEventListener('click',e=>{
+  const b=e.target.closest('[data-mo]'); if(!b) return;
+  pkM=+b.dataset.mo; pkMode='days'; showPkMode(); renderPkDays();
+});
+function renderPkYears(){
+  const start=pkY-pkY%12; let html='';
+  for(let y=start;y<start+12;y++)
+    html+=`<button style="padding:13px 5px;border:none;border-radius:12px;background:${y===pkY?'var(--acc)':'var(--bg3)'};font-size:13px;font-weight:600;color:${y===pkY?'#fff':'var(--t2)'};cursor:pointer;font-family:inherit;text-align:center;" data-yr="${y}">${y}</button>`;
+  document.getElementById('cpk-yr-grid').innerHTML=html;
+}
+document.getElementById('cpk-yr-grid').addEventListener('click',e=>{
+  const b=e.target.closest('[data-yr]'); if(!b) return;
+  pkY=+b.dataset.yr; pkMode='months'; showPkMode(); renderPkMonths();
+});
+function renderTW(){
+  document.getElementById('tw-h').textContent=pad(pkH);
+  document.getElementById('tw-m').textContent=pad(pkMin);
+}
+document.querySelectorAll('.tw-b').forEach(b=>b.addEventListener('click',()=>{
+  const d=+b.dataset.d;
+  if(b.dataset.u==='h') pkH=(pkH+d+24)%24; else pkMin=(pkMin+d+60)%60;
+  renderTW();
+}));
+// Mouse wheel on time displays
+['tw-h','tw-m'].forEach(id=>{
+  const el=document.getElementById(id);
+  el.addEventListener('wheel',e=>{
+    e.preventDefault();
+    const s=id==='tw-m'?5:1;
+    if(id==='tw-h') pkH=(pkH+(e.deltaY<0?1:-1)+24)%24;
+    else pkMin=(pkMin+(e.deltaY<0?s:-s)+60)%60;
+    renderTW();
+  },{passive:false});
+  // Touch swipe
+  let sy=0;
+  el.addEventListener('touchstart',e=>{sy=e.touches[0].clientY;},{passive:true});
+  el.addEventListener('touchend',e=>{
+    const dy=sy-e.changedTouches[0].clientY; if(Math.abs(dy)<10) return;
+    const s=id==='tw-m'?5:1;
+    if(id==='tw-h') pkH=(pkH+(dy>0?1:-1)+24)%24; else pkMin=(pkMin+(dy>0?s:-s)+60)%60;
+    renderTW();
+  },{passive:true});
+});
+document.querySelectorAll('.pset').forEach(b=>b.addEventListener('click',()=>{
+  pkH=+b.dataset.h; pkMin=+b.dataset.m; renderTW();
+}));
+
+/* ══════════════════════════════
+   VOICE RECOGNITION
+══════════════════════════════ */
+document.getElementById('vbtn').addEventListener('click',()=>{
+  if(isRec){if(srec) srec.stop(); return;}
+  const SR=window.webkitSpeechRecognition||window.SpeechRecognition;
+  if(!SR){toast('⚠️ זיהוי קולי לא נתמך בדפדפן זה');return;}
+  const r=new SR(); r.lang='he-IL'; r.continuous=false; r.interimResults=false;
+  r.onstart=()=>{
+    isRec=true;
+    document.getElementById('vbtn').className='vbtn rec';
+    document.getElementById('vbtn').textContent='⏹';
+    document.getElementById('rec-ind').classList.add('on');
+  };
+  r.onresult=e=>{
+    const t=e.results[0][0].transcript;
+    document.getElementById('f-title').value=t; toast('✅ זוהה: "'+t+'"');
+  };
+  r.onerror=()=>toast('⚠️ שגיאה בזיהוי קולי');
+  r.onend=()=>{
+    isRec=false; srec=null;
+    document.getElementById('vbtn').className='vbtn';
+    document.getElementById('vbtn').textContent='🎤';
+    document.getElementById('rec-ind').classList.remove('on');
+  };
+  srec=r; r.start();
+});
+
+/* ══════════════════════════════
+   ALERT
+══════════════════════════════ */
+function triggerAlert(r){
+  alertId=r.id;
+  document.getElementById('al-em').textContent=r.emoji||'🔔';
+  document.getElementById('al-t').textContent=r.title;
+  document.getElementById('al-b').textContent=r.date+' | '+RMAP[r.repeat];
+  document.getElementById('al-time').textContent=r.time;
+  document.getElementById('alert-ov').classList.add('open');
+  startAlarm(r.sound||'default');
+  if('Notification'in window&&Notification.permission==='granted')
+    new Notification(r.title,{body:'⏰ '+r.time});
+}
+document.getElementById('al-dismiss').addEventListener('click',()=>{
+  stopAlarm(); document.getElementById('alert-ov').classList.remove('open');
+  if(alertId){const r=rems.find(x=>x.id===alertId);if(r){r.done=true;save();renderList();updateStats();renderCal();}}
+  alertId=null;
+});
+document.getElementById('al-snooze').addEventListener('click',()=>{
+  stopAlarm(); document.getElementById('alert-ov').classList.remove('open');
+  snzId=alertId; alertId=null; openOv('snz-ov');
+});
+
+/* ══════════════════════════════
+   SOUND ENGINE
+══════════════════════════════ */
+const gc=()=>{if(!audCtx) audCtx=new(window.AudioContext||window.webkitAudioContext)(); return audCtx;};
+function tone(f,d,tp='sine',g=.44){
+  try{const c=gc(),o=c.createOscillator(),gn=c.createGain();o.connect(gn);gn.connect(c.destination);o.type=tp;o.frequency.value=f;gn.gain.setValueAtTime(g,c.currentTime);gn.gain.exponentialRampToValueAtTime(.001,c.currentTime+d);o.start(c.currentTime);o.stop(c.currentTime+d);}catch(e){}
+}
+const SNDS={
+  default:()=>{tone(880,.28);setTimeout(()=>tone(1100,.38),330);},
+  bell:   ()=>{tone(523,.75,'sine',.55);setTimeout(()=>tone(659,.55,'sine',.38),290);},
+  chime:  ()=>{[523,659,784,1047].forEach((f,i)=>setTimeout(()=>tone(f,.38,'sine',.45),i*190));},
+  alarm:  ()=>{let t=0;for(let i=0;i<6;i++){setTimeout(()=>tone(880,.07,'square',.65),t);t+=115;}},
+  gentle: ()=>{tone(440,.55,'sine',.22);setTimeout(()=>tone(528,.75,'sine',.18),380);},
+  none:   ()=>{},
+};
+function startAlarm(t){const f=SNDS[t]||SNDS.default;f();alarmLp=setInterval(f,2100);}
+function stopAlarm(){if(alarmLp){clearInterval(alarmLp);alarmLp=null;}}
+function previewSnd(t){stopAlarm();(SNDS[t]||SNDS.default)();}
+
+/* ══════════════════════════════
+   OVERLAY HELPERS
+══════════════════════════════ */
+function openOv(id){document.getElementById(id).classList.add('open');}
+function closeOv(id){document.getElementById(id).classList.remove('open');}
+// Close with Escape key
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){
+    document.querySelectorAll('.overlay.open').forEach(ov=>ov.classList.remove('open'));
+  }
+});
+
+/* ══════════════════════════════
+   REMINDER CHECKER
+══════════════════════════════ */
+setInterval(()=>{
+  const n=new Date(), ts=fmtD(n), tt=pad(n.getHours())+':'+pad(n.getMinutes());
+  rems.forEach(r=>{if(!r.done&&!r._f&&r.date===ts&&r.time===tt){r._f=true;triggerAlert(r);}});
+},30000);
+
+/* ══════════════════════════════
+   INIT
+══════════════════════════════ */
+(function init(){
+  const n=new Date();
+  const days=['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'];
+  document.getElementById('lv-date').textContent=
+    'יום '+days[n.getDay()]+', '+n.getDate()+' '+HE_MO[n.getMonth()]+' '+n.getFullYear();
+
+  if(!rems.length){
+    const in2=new Date(n.getTime()+2*60000);
+    const tom=new Date(n); tom.setDate(tom.getDate()+1); tom.setHours(9,0,0,0);
+    rems=[
+      {id:uid(),title:'לשתות מים 💧',      date:fmtD(n),   time:fmtT(in2),repeat:'once',   sound:'chime', emoji:'💧',done:false,created:Date.now()},
+      {id:uid(),title:'שיחת זום עם הצוות', date:fmtD(tom), time:'10:00',  repeat:'weekly', sound:'bell',  emoji:'📞',done:false,created:Date.now()},
+      {id:uid(),title:'תשלום חשבונות',     date:fmtD(tom), time:'12:00',  repeat:'monthly',sound:'alarm', emoji:'💰',done:false,created:Date.now()},
+      {id:uid(),title:'יום הולדת אמא ❤️', date:'2026-11-15',time:'08:00', repeat:'yearly', sound:'gentle',emoji:'🎂',done:false,created:Date.now()},
+    ];
+    save();
+  }
+
+  if('Notification'in window&&Notification.permission==='default') Notification.requestPermission();
+  buildEmojiRow(); renderList(); updateStats(); renderCal();
+})();
+</script>
+<!-- ════ INSTALL BANNER ════ -->
+<div id="install-banner" style="
+  display:none;position:fixed;bottom:0;left:0;right:0;z-index:1000;
+  background:linear-gradient(135deg,#1C1C2E,#2A1F70);
+  border-top:1px solid rgba(123,111,255,.35);
+  padding:14px 18px 18px;
+  flex-direction:column;gap:10px;
+  box-shadow:0 -8px 32px rgba(0,0,0,.5);
+">
+  <div style="display:flex;align-items:center;gap:12px;">
+    <div style="width:48px;height:48px;background:linear-gradient(135deg,#7B6FFF,#5A4FE0);border-radius:13px;display:flex;align-items:center;justify-content:center;font-size:24px;flex-shrink:0;">🔔</div>
+    <div style="flex:1;">
+      <div style="font-size:14px;font-weight:700;color:#fff;margin-bottom:2px;">התקן כאפליקציה</div>
+      <div style="font-size:12px;color:rgba(255,255,255,.55);">גישה מהירה ממסך הבית, עובד גם אופליין</div>
+    </div>
+    <button onclick="dismissBanner()" style="background:none;border:none;color:rgba(255,255,255,.4);font-size:20px;cursor:pointer;padding:4px;">✕</button>
+  </div>
+  <div style="display:flex;gap:8px;">
+    <button onclick="dismissBanner()" style="flex:1;padding:11px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);border-radius:11px;color:rgba(255,255,255,.6);font-family:'Rubik',sans-serif;font-size:13px;font-weight:600;cursor:pointer;">לא עכשיו</button>
+    <button onclick="installApp()" style="flex:2;padding:11px;background:linear-gradient(135deg,#7B6FFF,#5A4FE0);border:none;border-radius:11px;color:#fff;font-family:'Rubik',sans-serif;font-size:13px;font-weight:700;cursor:pointer;box-shadow:0 4px 14px rgba(123,111,255,.4);">📲 התקן עכשיו</button>
+  </div>
+</div>
+
+</body>
+</html>
